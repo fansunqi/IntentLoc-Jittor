@@ -1,0 +1,11 @@
+# Jittor implementation. No PyTorch is needed at all.
+#   transformers is used only for the tokenizer / chat template / image processor
+jittor>=1.3.11
+transformers==4.51.3
+jinja2
+pyyaml
+pillow
+safetensors
+requests
+tqdm
+# multi-GPU training: Jittor's MPI backend (mpicc on PATH, e.g. conda-forge openmpi)

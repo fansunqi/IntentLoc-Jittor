@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "intentloc-jt"
+version = "0.1.0"
+description = "IntentLoc: Reframing GUI Grounding as Intent-Level Object Detection (Jittor port)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "jittor>=1.3.11",
+    "transformers==4.51.3",
+    "jinja2",
+    "pyyaml",
+    "pillow",
+    "safetensors",
+    "requests",
+    "tqdm",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
