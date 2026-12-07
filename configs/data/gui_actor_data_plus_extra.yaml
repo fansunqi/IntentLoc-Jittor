@@ -1,10 +1,10 @@
 # Stage-2 joint mixture used for the released IntentLoc-GUI-7B checkpoint:
-#   GUI-Actor data (1,255,208 samples)            x 1
-#   IntentLoc additional grounding data (80,000)   x 2   (listed twice below)
-# Total 1,415,208 samples per epoch; the additional data makes up 11.3%.
+#   GUI-Actor-Data (1,255,208 samples)             x 1
+#   IntentLoc-Grounding-Data (78,853)              x 2   (listed twice below)
+# Total 1,413,206 samples per epoch; the additional data makes up 11.2%.
 #
 # GUI_ACTOR_DATA:      GUI-Actor-Data snapshot root (see gui_actor_data.yaml)
-# INTENTLOC_EXTRA_DATA: directory with intentloc_extra_grounding.json and images/
+# INTENTLOC_EXTRA_DATA: directory with intentloc_grounding_data.json and images/
 datasets:
   - json_path: ${GUI_ACTOR_DATA}/uground_bbox.json
     images_folder: ${GUI_ACTOR_DATA}/Uground_images/Uground/images/
@@ -24,9 +24,9 @@ datasets:
   - json_path: ${GUI_ACTOR_DATA}/wave_ui_bbox.json
     images_folder: ${GUI_ACTOR_DATA}/Wave-UI/images_fixed/
     sampling_strategy: all
-  - json_path: ${INTENTLOC_EXTRA_DATA}/intentloc_extra_grounding.json
+  - json_path: ${INTENTLOC_EXTRA_DATA}/intentloc_grounding_data.json
     images_folder: ${INTENTLOC_EXTRA_DATA}/images/
     sampling_strategy: all
-  - json_path: ${INTENTLOC_EXTRA_DATA}/intentloc_extra_grounding.json
+  - json_path: ${INTENTLOC_EXTRA_DATA}/intentloc_grounding_data.json
     images_folder: ${INTENTLOC_EXTRA_DATA}/images/
     sampling_strategy: all

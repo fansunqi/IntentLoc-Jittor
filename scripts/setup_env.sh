@@ -23,13 +23,14 @@ if [ -n "${PIP_CACHE_DIR:-}" ] && ! mkdir -p "${PIP_CACHE_DIR}" 2>/dev/null; the
 fi
 
 # 1. conda environment. openmpi must be present *before* jittor is first imported: jittor decides
-#    whether to build its MPI backend by looking for mpicc on PATH. --override-channels avoids the
-#    terms-of-service prompt of the Anaconda default channels.
+#    whether to build its MPI backend by looking for mpicc on PATH. unzip is only for
+#    scripts/prepare_data.sh. --override-channels avoids the terms-of-service prompt of the
+#    Anaconda default channels.
 EXTRA_PKGS=()
 [ "${NO_MPI:-0}" = "1" ] || EXTRA_PKGS+=(openmpi)
 echo "[setup] creating conda env ${ENV_NAME} (python ${PYTHON})"
 conda create -y -n "${ENV_NAME}" --override-channels -c conda-forge \
-  "python=${PYTHON}" "${EXTRA_PKGS[@]+"${EXTRA_PKGS[@]}"}" || true
+  "python=${PYTHON}" unzip "${EXTRA_PKGS[@]+"${EXTRA_PKGS[@]}"}" || true
 PY="$(conda run -n "${ENV_NAME}" python -c 'import sys; print(sys.executable)')"
 
 # 2.-4. jittor (built from source, needs g++) and the rest of the dependencies.

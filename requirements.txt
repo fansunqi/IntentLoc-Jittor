@@ -1,5 +1,7 @@
 # Jittor implementation. No PyTorch is needed at all.
 #   transformers is used only for the tokenizer / chat template / image processor
+#   huggingface_hub / datasets are only used by scripts/prepare_data.sh (downloading and
+#   converting the training data); inference and training do not need them
 jittor>=1.3.11
 transformers==4.51.3
 jinja2
@@ -8,4 +10,7 @@ pillow
 safetensors
 requests
 tqdm
+# data preparation (scripts/prepare_data.sh)
+huggingface_hub
+datasets
 # multi-GPU training: Jittor's MPI backend (mpicc on PATH, e.g. conda-forge openmpi)
