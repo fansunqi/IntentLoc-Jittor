@@ -68,3 +68,10 @@ ACTION_PATTERNS_XY = [
     r"x=([0-9.]+), y=([0-9.]+)",
     r"from_coord=\[([0-9.]+), ([0-9.]+)\], to_coord=\[([0-9.]+), ([0-9.]+)\]",
 ]
+
+# Referring-expression grounding on natural images (IntentLoc-Embodied).
+REG_SYSTEM_MESSAGE = (
+    "You are an embodied visual grounding agent. Given an image and a referring "
+    "expression, locate the object region described by the expression. Indicate "
+    "the location with the provided visual pointer token."
+)

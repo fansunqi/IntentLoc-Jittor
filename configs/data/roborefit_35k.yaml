@@ -1,0 +1,6 @@
+# RoboRefIt training split used by IntentLoc-Embodied-3B (35,000 referring expressions).
+# From the Embodied-R1 dataset release:
+#   https://huggingface.co/datasets/IffYuan/Embodied-R1-Dataset
+# Set EMBODIED_DATA to the local snapshot root.
+datasets:
+  - parquet_path: ${EMBODIED_DATA}/roborefit_rft_point_rec_train_35000_test_1000_0502/train.parquet

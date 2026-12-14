@@ -13,7 +13,12 @@ import numpy as np
 from intentloc_jt import ops
 from intentloc_jt.checkpoint import iter_checkpoint, round_to_bf16, save_sharded
 from intentloc_jt.inference import select_regions
-from intentloc_jt.modeling_intentloc import LEGACY_KEY_MAPPING, IntentLocHead, patch_centers_for_grid
+from intentloc_jt.modeling_intentloc import (
+    LEGACY_KEY_MAPPING,
+    IntentLocHead,
+    gaussian_patch_distribution,
+    patch_centers_for_grid,
+)
 
 jt.flags.use_cuda = jt.has_cuda
 
@@ -118,6 +123,33 @@ def test_checkpoint_roundtrip_bf16_and_scalars():
         loaded = {n: (a, t) for n, a, t in iter_checkpoint(d)}
     for k, (v, t) in tensors.items():
         assert loaded[k][1] == t and loaded[k][0].shape == v.shape and np.array_equal(loaded[k][0], v)
+
+
+def test_gaussian_target_distribution():
+    n_h, n_w = 4, 5
+    centers = jt.array(patch_centers_for_grid(n_h, n_w)).unsqueeze(0)
+    point = jt.array(np.asarray([[[(1 + 0.5) / n_w, (2 + 0.5) / n_h]]], dtype=np.float32))
+    target = gaussian_patch_distribution(point, centers, [(n_h, n_w)], sigma=1.0)
+    assert tuple(target.shape) == (1, 1, n_h * n_w)
+    assert np.allclose(target.sum(-1).numpy(), 1.0, atol=1e-6)
+    assert int(target.numpy().argmax()) == 2 * n_w + 1       # peak on the annotated patch
+    # A larger sigma spreads the mass out.
+    wide = gaussian_patch_distribution(point, centers, [(n_h, n_w)], sigma=4.0)
+    assert wide.numpy().max() < target.numpy().max()
+
+
+def test_head_with_gaussian_target():
+    head = _tiny_head(target_distribution="gaussian", gaussian_sigma=1.0)
+    inputs = _inputs()
+    inputs["points"] = jt.array(np.asarray([[[0.3, 0.6]], [[0.7, 0.2]]], dtype=np.float32))
+    inputs["grid_sizes"] = [(4, 5), (4, 5)]
+    out = head(**inputs)
+    assert np.isfinite(out.patch_loss.item()) and np.isfinite(out.crosshair_loss.item())
+    names, params = zip(*head.named_parameters())
+    grads = jt.grad(out.patch_loss + 0.2 * out.crosshair_loss, list(params))
+    dead = [n for n, g in zip(names, grads) if not np.any(g.numpy())]
+    # As in the uniform case, the zero-initialized crosshair output blocks fc1 at init.
+    assert all("crosshair.fc1" in n for n in dead), dead
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 # Jittor implementation. No PyTorch is needed at all.
 #   transformers is used only for the tokenizer / chat template / image processor
-#   huggingface_hub / datasets are only used by scripts/prepare_data.sh (downloading and
-#   converting the training data); inference and training do not need them
+#   huggingface_hub / datasets are only used for data preparation and the REG parquet
+#   dataset; GUI inference and GUI training do not need them
 jittor>=1.3.11
 transformers==4.51.3
 jinja2
@@ -10,7 +10,9 @@ pillow
 safetensors
 requests
 tqdm
-# data preparation (scripts/prepare_data.sh)
-huggingface_hub
-datasets
+# data preparation (scripts/prepare_data.sh, scripts/prepare_embodied_data.sh) and the
+#   REG parquet dataset (intentloc_jt/embodied_dataset.py).
+#   datasets>=4 requires huggingface_hub>=1.31, which transformers 4.51.3 forbids (<1.0).
+huggingface_hub<1.0
+datasets<4
 # multi-GPU training: Jittor's MPI backend (mpicc on PATH, e.g. conda-forge openmpi)

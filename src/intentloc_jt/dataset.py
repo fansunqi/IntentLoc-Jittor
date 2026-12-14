@@ -27,6 +27,7 @@ from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 import yaml
+from PIL import Image, ImageDraw
 
 from intentloc_jt.vision_process import process_vision_info, smart_resize
 from intentloc_jt.constants import (
@@ -91,6 +92,43 @@ def patch_labels_from_bbox(image_processor, image_grid_thw: np.ndarray, bbox) ->
             px1, py1 = px0 + merge_patch, py0 + merge_patch
             if not (px1 <= x_min or px0 >= x_max or py1 <= y_min or py0 >= y_max):
                 mask[y_idx * grid_w + x_idx] = 1
+    return mask
+
+
+def patch_labels_from_polygon(image_processor, image_grid_thw: np.ndarray, polygon,
+                              original_size) -> np.ndarray:
+    """Binary mask over merged patches whose center lies inside ``polygon``.
+
+    ``polygon`` is a list of (x, y) vertices in the pixels of the *original*
+    image, as stored by segmentation annotations. If the polygon is so small
+    that it contains no patch center, the patch nearest its centroid is used so
+    that every target still has a valid probability distribution.
+    """
+    if not polygon or len(polygon) < 3:
+        raise ValueError("A segmentation polygon needs at least three vertices.")
+    patch_size = image_processor.patch_size
+    merge_patch = patch_size * image_processor.merge_size
+    h = int(image_grid_thw[-1, 1]) * patch_size
+    w = int(image_grid_thw[-1, 2]) * patch_size
+    grid_h, grid_w = h // merge_patch, w // merge_patch
+    orig_w, orig_h = original_size
+    scale_x, scale_y = w / orig_w, h / orig_h
+
+    # Rasterize at merged-patch resolution: raster pixel (x, y) is the center of patch (x, y).
+    grid_polygon = [
+        (float(px) * scale_x / merge_patch - 0.5, float(py) * scale_y / merge_patch - 0.5)
+        for px, py in polygon
+    ]
+    raster = Image.new("L", (grid_w, grid_h), 0)
+    ImageDraw.Draw(raster).polygon(grid_polygon, outline=1, fill=1)
+    mask = np.asarray(raster, dtype=np.float32).reshape(-1).copy()
+
+    if mask.sum() == 0:
+        cx = sum(p[0] for p in grid_polygon) / len(grid_polygon)
+        cy = sum(p[1] for p in grid_polygon) / len(grid_polygon)
+        x_idx = min(grid_w - 1, max(0, int(round(cx))))
+        y_idx = min(grid_h - 1, max(0, int(round(cy))))
+        mask[y_idx * grid_w + x_idx] = 1.0
     return mask
 
 
@@ -206,12 +244,14 @@ class GroundingDataset:
             return None
         return item
 
-    def _preprocess(self, conversations: List[Dict], image_paths: List[str]) -> Dict:
+    def _preprocess(self, conversations: List[Dict], image_sources: List,
+                    system_message: Optional[str] = None) -> Dict:
+        """``image_sources`` entries may be file paths or already-decoded PIL images."""
         tokenizer, processor = self.tokenizer, self.processor
         processor.tokenizer = tokenizer
         roles = {"human": "user", "gpt": "assistant", "system": "system"}
 
-        system_message = GROUNDING_SYSTEM_MESSAGE
+        system_message = system_message or GROUNDING_SYSTEM_MESSAGE
         if roles.get(conversations[0]["from"]) == "system":
             system_message = conversations[0]["value"]
             conversations = conversations[1 : self.data_args.max_conv_turns]
@@ -237,7 +277,7 @@ class GroundingDataset:
                 for _ in range(n_images):
                     placeholders.append({
                         "type": "image",
-                        "image": image_paths[image_index],
+                        "image": image_sources[image_index],
                         "min_pixels": self.data_args.min_pixels,
                         "max_pixels": self.data_args.max_pixels,
                     })
@@ -274,9 +314,15 @@ class GroundingDataset:
                         raise ValueError("Grounding turn without an image.")
                     text, points = replace_coordinates_with_placeholders(content)
                     message["content"][0]["text"] = text
-                    bbox = conv.get("bbox_gt")
+                    bbox, polygon = conv.get("bbox_gt"), conv.get("polygon_gt")
                     for point in points:
-                        if bbox is not None:
+                        if polygon is not None:
+                            patch_labels.append(
+                                patch_labels_from_polygon(
+                                    processor.image_processor, image_grid_thw, polygon, images[-1].size
+                                )
+                            )
+                        elif bbox is not None:
                             patch_labels.append(
                                 patch_labels_from_bbox(processor.image_processor, image_grid_thw, bbox)
                             )
@@ -330,4 +376,7 @@ class DataCollator:
         }
         if all("patch_labels" in x for x in instances):
             batch["patch_labels"] = [x["patch_labels"] for x in instances]
+        if all("points" in x for x in instances):
+            # Normalized target points per sample, for the Gaussian patch target.
+            batch["points"] = [x["points"] for x in instances]
         return batch

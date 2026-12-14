@@ -10,6 +10,7 @@ Jittor implementation of *IntentLoc: Reframing GUI Grounding as Intent-Level Obj
 [![Python 3.10](https://img.shields.io/badge/Python-3.10-3776AB.svg)](https://www.python.org)
 [![Jittor 1.3.11](https://img.shields.io/badge/Jittor-1.3.11-1E9BD7.svg)](https://github.com/Jittor/jittor)
 [![Model](https://img.shields.io/badge/🤗%20Model-IntentLoc--GUI--7B-blue)](https://huggingface.co/fansunqi/IntentLoc-GUI-7B)
+[![Model](https://img.shields.io/badge/🤗%20Model-IntentLoc--Embodied--3B-blue)](https://huggingface.co/fansunqi/IntentLoc-Embodied-3B)
 [![Benchmark](https://img.shields.io/badge/🤗%20Dataset-Atypical--GUI--Bench-yellow)](https://huggingface.co/datasets/fansunqi/Atypical-GUI-Bench)
 [![Data](https://img.shields.io/badge/🤗%20Dataset-IntentLoc--Grounding--Data-yellow)](https://huggingface.co/datasets/fansunqi/IntentLoc-Grounding-Data)
 
@@ -62,9 +63,12 @@ into an agentic framework with a VLM planner, our approach improves success on e
 | arXiv | *(coming soon)* |
 | Project page | *(coming soon)* |
 | **Model:** IntentLoc-GUI-7B | [🤗 fansunqi/IntentLoc-GUI-7B](https://huggingface.co/fansunqi/IntentLoc-GUI-7B) |
+| **Model:** IntentLoc-Embodied-3B | [🤗 fansunqi/IntentLoc-Embodied-3B](https://huggingface.co/fansunqi/IntentLoc-Embodied-3B) |
 | **Benchmark:** Atypical-GUI-Bench (1,000 samples) | [🤗 fansunqi/Atypical-GUI-Bench](https://huggingface.co/datasets/fansunqi/Atypical-GUI-Bench) |
 | **Training data:** IntentLoc-Grounding-Data (78,853 samples) | [🤗 fansunqi/IntentLoc-Grounding-Data](https://huggingface.co/datasets/fansunqi/IntentLoc-Grounding-Data) |
 | GUI-Actor-Data (public grounding corpus, used as well) | [🤗 cckeivnn/GUI-Actor-Data](https://huggingface.co/datasets/cckevinn/GUI-Actor-Data) |
+| **Benchmark:** RoboRefIt 2K test split (pointing) | [🤗 IffYuan/Roborefit](https://huggingface.co/datasets/IffYuan/Roborefit) |
+| **Training data:** RoboRefIt 35K (pointing) | [🤗 IffYuan/Embodied-R1-Dataset](https://huggingface.co/datasets/IffYuan/Embodied-R1-Dataset) |
 
 ## Method
 
@@ -105,13 +109,15 @@ click point.
 | Layer-wise crosshair loss, Eq. (7) | `crosshair_loss` |
 | Direct Cross-Attention Readout (DCAR), Eq. (8), head mixing ω | `DirectCrossAttentionReadout` (`readout.head_mixing_logits`) |
 | Patch loss KL(*y* ‖ *ŷ*), Eq. (9) | `patch_kl_loss` |
+| Gaussian patch target (IntentLoc-Embodied, replaces Eq. (6)) | `gaussian_patch_distribution` |
 | Inference: threshold 0.3·max, 4-connected components, weighted centroid | `intentloc_jt.inference.select_regions` |
 
 ## Released checkpoint
 
-| Model | Backbone | ScreenSpot-Pro | Weights |
+| Model | Backbone | Benchmark | Weights |
 |---|---|---|---|
-| IntentLoc-GUI-7B | Qwen2.5-VL-7B-Instruct | 58.7 | [🤗 fansunqi/IntentLoc-GUI-7B](https://huggingface.co/fansunqi/IntentLoc-GUI-7B) |
+| IntentLoc-GUI-7B | Qwen2.5-VL-7B-Instruct | ScreenSpot-Pro 58.7 | [🤗 fansunqi/IntentLoc-GUI-7B](https://huggingface.co/fansunqi/IntentLoc-GUI-7B) |
+| IntentLoc-Embodied-3B | Qwen2.5-VL-3B-Instruct | RoboRefIt 88.4 | [🤗 fansunqi/IntentLoc-Embodied-3B](https://huggingface.co/fansunqi/IntentLoc-Embodied-3B) |
 
 ## Installation
 
@@ -301,6 +307,7 @@ PyTorch side only *imports* the original repo, `PYTHONPATH=../IntentLoc/src`):
 | `torch_ref_head.py` / `check_head.py` | the IntentLoc head on its own: weights, forward outputs, losses, gradients of every parameter and of all inputs, fp32 and bf16, several ablation settings |
 | `torch_ref_model.py` / `check_model.py` | a tiny Qwen2.5-VL + IntentLoc (tokenizer/processor from the released checkpoint): data pipeline, full model losses, eval patch distributions, gradients of all 164 parameters in fp32 and bf16, single-image `locate` |
 | `predict_sspro.py` / `compare_sspro.py` / `compare_runs.py` | the released 7B model on ScreenSpot-Pro samples, per-sample |
+| `make_reg_fixture.py` / `torch_ref_reg.py` / `check_reg.py` | the IntentLoc-Embodied path on a small parquet fixture in the Embodied-R1 schema: REG data pipeline (polygon patch labels, target points), losses and all parameter gradients for both `uniform` and `gaussian` targets |
 
 Measured (H20, CUDA 12.2):
 
@@ -320,6 +327,13 @@ Measured (H20, CUDA 12.2):
   predictions, as the PyTorch README notes; 50 samples is ±7 % around the checkpoint's full-set 58.7.
 * A checkpoint trained here loads in the PyTorch repo with no missing or unexpected keys and gives
   the same predictions (patch-distribution TV 1e-7, identical click points).
+* **IntentLoc-Embodied (REG)**: the REG batch (ids, labels, pixel values, polygon patch labels and
+  target points) is **bit-identical** to the PyTorch pipeline, including the degenerate cases (a
+  polygon covering a single patch, and the two-corner rows that are expanded into a rectangle). With
+  both `uniform` and `gaussian` targets, losses and all 164 parameter gradients match within
+  PyTorch's own fp32-vs-fp64 error (gradients 9e-7 .. 1.7e-6 norm-relative vs PyTorch's 6.5e-7 ..
+  7.0e-7). `gaussian_patch_distribution` alone agrees to 7e-8 (fp32) and 1.4e-7 (bf16) across patch
+  grids from 4×5 to 16×90.
 
 ## Training
 
@@ -504,6 +518,115 @@ Both sources end up in the [GUI-Actor](https://github.com/microsoft/GUI-Actor) J
 Coordinates and boxes are normalized to [0, 1]. Click coordinates are replaced by the placeholder
 tokens, and the patches intersecting `bbox_gt` form the target patch distribution.
 
+## IntentLoc-Embodied: natural-image pointing
+
+The same architecture applies beyond GUI screenshots. **IntentLoc-Embodied-3B** is trained on the
+RoboRefIt referring-expression grounding corpus of cluttered indoor scenes, where a model must click
+the object a phrase refers to rather than a UI element. It reaches **88.4%** point-in-region accuracy
+on the official RoboRefIt 2K test split.
+
+| | |
+|---|---|
+| Backbone | Qwen2.5-VL-3B-Instruct |
+| Weight | [🤗 fansunqi/IntentLoc-Embodied-3B](https://huggingface.co/fansunqi/IntentLoc-Embodied-3B) |
+| Training data | RoboRefIt train split, 35,000 referring expressions |
+| Target | Gaussian patch distribution (σ = 1.5 patches) instead of the uniform box target of Eq. (6) |
+| RoboRefIt 2K | 88.4 (1768/2000) |
+
+The Gaussian target is the difference from the GUI recipe: it is what makes the same architecture work
+for natural images, where targets are small and often curved rather than rectangular. Both targets are
+supported (`--target_distribution uniform|gaussian`), and the uniform variant is a useful ablation.
+
+### Step 0: requirements
+
+Same environment as the GUI part, and roughly 16 GB of disk for the training split. The REG path reads
+parquet through `datasets`, which `requirements.txt` installs.
+
+### Step 1: download the data
+
+```bash
+bash scripts/prepare_embodied_data.sh
+```
+
+Three steps, all idempotent:
+
+1. **RoboRefIt 2K test split** (the benchmark) from
+   [IffYuan/Roborefit](https://huggingface.co/datasets/IffYuan/Roborefit) into
+   `data/embodied/roborefit/data/`. Two parquet shards of 1,000 samples each.
+2. **RoboRefIt 35K training split** from
+   [IffYuan/Embodied-R1-Dataset](https://huggingface.co/datasets/IffYuan/Embodied-R1-Dataset) into
+   `data/embodied/train/roborefit/`.
+3. **Verify**: checks that both test shards have 1,000 rows and the training split has 35,000.
+
+Flags: `--benchmark-only` (skip the 15 GB training split), `--check` (verify an existing layout),
+`EMBODIED_ROOT=<dir>` to put everything elsewhere. The script is the same one as in the PyTorch
+implementation (pure bash + `huggingface_hub`).
+
+Two things to watch out for:
+
+- The benchmark lives under `data/` inside the HF repo, so the files are
+  `<root>/data/test-00000-of-00002.parquet` and `...-00001-...`. Passing only one of them, or the 1K
+  `test.parquet` that ships inside the training-data release, silently changes the sample count.
+- Do not resize the screenshots. Unlike the GUI benchmarks there is no 3200×1800 pre-resize; images
+  go in at native resolution, bounded by the processor's `max_pixels`.
+
+### Step 2: point the training at the data
+
+```bash
+export EMBODIED_DATA=$PWD/data/embodied/train/roborefit
+```
+
+`configs/data/roborefit_35k.yaml` expands this variable. By default it lists the single 35K shard.
+
+### Step 3: stage 1, warm start (VLM frozen)
+
+```bash
+BASE_MODEL=Qwen/Qwen2.5-VL-3B-Instruct \
+OUTPUT_DIR=checkpoints/intentloc_embodied_3b_stage1 \
+NUM_GPUS=1 bash scripts/train_embodied_stage1.sh
+```
+
+One epoch over the 35K training split. The PyTorch recipe is 2,188 optimizer steps at batch 16 on
+2× H20; on one GPU raise `GRAD_ACCUM` to keep the same global batch (see
+[Known limitations](#known-limitations) for the multi-GPU status here).
+
+### Step 4: stage 2, joint SFT with the Gaussian target
+
+```bash
+STAGE1_CKPT=checkpoints/intentloc_embodied_3b_stage1/checkpoint-2188 \
+TARGET_DISTRIBUTION=gaussian \
+OUTPUT_DIR=checkpoints/intentloc_embodied_3b_stage2 \
+NUM_GPUS=1 bash scripts/train_embodied_stage2.sh
+```
+
+One epoch (2,188 steps). This is the recipe that produces the released checkpoint. Use
+`TARGET_DISTRIBUTION=uniform` for the ablation.
+
+### Step 5: evaluate
+
+```bash
+bash scripts/eval_roborefit.sh checkpoints/intentloc_embodied_3b_stage2 data/embodied/roborefit 0
+```
+
+A prediction counts as correct when the predicted point falls inside the target region, following the
+Embodied-R1 protocol. The script prints accuracy and writes per-sample predictions, boxes and
+crosshairs to `results/roborefit/<run>/predictions.json`.
+
+### REG data format
+
+`intentloc_jt/embodied_dataset.py` reads the Embodied-R1 parquet layout directly (embedded image,
+referring expression, segmentation polygon in original-image pixels):
+
+```json
+{"id": "...", "problem": "<image>\nProvide one or more points ... the red cup",
+ "answer": "<type>point_rec</type>{\"segmentation\": [[x, y], ...]}",
+ "images": ["<encoded image>"], "data_type": "point_rec"}
+```
+
+The polygon becomes the uniform target (patches whose center it covers, via
+`dataset.patch_labels_from_polygon`), and its representative interior point is used for the Gaussian
+target and for the placeholder click coordinates.
+
 ## Jittor issues found and how they are handled
 
 The port needed a few workarounds inside Jittor 1.3.11; each is documented in the source.
@@ -538,21 +661,26 @@ src/intentloc_jt/
   ops.py                  numerically faithful ops: fp32-accumulating matmul/softmax/norm, attention
   checkpoint.py           HF config + sharded safetensors I/O (torch-free)
   dataset.py              GUI-Actor-format grounding dataset and collator (numpy)
+  embodied_dataset.py     RoboRefIt / Embodied-R1 parquet REG dataset
   vision_process.py       qwen_vl_utils equivalent (image loading / smart_resize)
   trainer.py              training loop: per-module learning rates, length-grouped sampling, loss logging
   optim.py                AdamW with fp32 master weights, rank-sharded state
   inference.py            prompt construction and patch distribution -> click point
   constants.py            special tokens, prompts and chat templates (identical to the original repo)
 train.py                  training entry point (both stages)
-eval/screenspot_pro.py    ScreenSpot-Pro evaluation
+eval/screenspot_pro.py    ScreenSpot-Pro evaluation (GUI)
+eval/roborefit.py         RoboRefIt evaluation (natural images)
 configs/                  data mixtures (identical to the original repo)
 scripts/
   setup_env.sh            create the conda environment (Jittor, no PyTorch)
   prepare_data.sh         download GUI-Actor-Data + IntentLoc-Grounding-Data, extract, convert, verify
+  prepare_embodied_data.sh  download the RoboRefIt benchmark + 35K training split, verify
   to_gui_actor_format.py  parquet -> images + GUI-Actor-format training JSON
   train_stage1_warmup.sh  stage-1 launcher
   train_stage2_sft.sh     stage-2 launcher
+  train_embodied_stage{1,2}.sh  IntentLoc-Embodied launchers
   eval_screenspot_pro.sh  evaluation launcher
+  eval_roborefit.sh       RoboRefIt evaluation launcher
 tools/parity/             PyTorch-vs-Jittor comparison harnesses
 tests/                    unit tests (attention op, head, checkpoint I/O, optimizer, click post-processing)
 ```
@@ -560,14 +688,18 @@ tests/                    unit tests (attention op, head, checkpoint I/O, optimi
 ## Tests
 
 ```bash
-PYTHONPATH=src python -m pytest tests/          # 20 tests: attention op (fwd/bwd, chunking, masking,
-                                                # dropout), IntentLoc head, checkpoint I/O, AdamW vs a
-                                                # float64 reference, schedules, sampling, click regions
+PYTHONPATH=src python -m pytest tests/          # 22 tests: attention op (fwd/bwd, chunking, masking,
+                                                # dropout), IntentLoc head (uniform + Gaussian targets),
+                                                # checkpoint I/O, AdamW vs a float64 reference,
+                                                # schedules, sampling, click regions
 ```
 
 A training run on a tiny model (3 samples, 12 steps, stage-2 style losses) drives the LM loss from
 11.90 to 10.46, and the resulting checkpoint loads in the PyTorch repo with no missing or unexpected
-keys and reproduces the same predictions (patch-distribution TV 1e-7, identical click points).
+keys and reproduces the same predictions (patch-distribution TV 1e-7, identical click points). The
+same smoke test on the REG path (`--task reg --target_distribution gaussian`) drives the patch loss
+from 1.93 to 0.50, writes a checkpoint whose `config.json` carries the Gaussian setting, and
+`eval/roborefit.py` runs on it end to end.
 
 ## Known limitations
 
