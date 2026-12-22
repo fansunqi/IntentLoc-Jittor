@@ -725,15 +725,17 @@ from 1.93 to 0.50, writes a checkpoint whose `config.json` carries the Gaussian 
 
 ## Citation
 
-Same as the original repository. The paper and its citation information will be released soon:
+If you find our work useful, please cite:
 
 ```bibtex
-@misc{intentloc2026,
-  title        = {Reframing GUI Grounding as Intent-Level Object Detection},
-  author       = {},
-  year         = {2026},
-  howpublished = {\url{https://github.com/fansunqi/IntentLoc}},
-  note         = {Under review}
+@misc{fan2026reframingguigroundingintentlevel,
+      title={Reframing GUI Grounding as Intent-Level Object Detection}, 
+      author={Sunqi Fan and Lingshan Chen and Shilong Liu and Xin Lai and Chengquan Zhang and Zhiguang Liu and Meng-Hao Guo and Shi-Min Hu},
+      year={2026},
+      eprint={2612.32063},
+      archivePrefix={arXiv},
+      primaryClass={cs.CV},
+      url={https://arxiv.org/abs/2612.32063}, 
 }
 ```
 
